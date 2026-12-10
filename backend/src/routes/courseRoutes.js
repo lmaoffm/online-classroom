@@ -13,6 +13,8 @@ import {
   deleteDocument,
   downloadDocumentFile
 } from '../controllers/courseController.js';
+import { getCourseStats } from '../controllers/statsController.js';
+import { getCourseCertificate } from '../controllers/certificateController.js';
 import { protect } from '../middleware/auth.js';
 import { role } from '../middleware/role.js';
 import { upload } from '../middleware/upload.js';
@@ -24,6 +26,8 @@ router.get('/', getCourses);
 router.get('/mine', protect, role('teacher', 'admin'), getMyCourses);
 router.get('/:id', getCourseById);
 router.get('/:id/documents/:docId/download', protect, downloadDocumentFile);
+router.get('/:id/stats', protect, role('teacher', 'admin'), getCourseStats);
+router.get('/:id/certificate', protect, role('student'), getCourseCertificate);
 
 router.post(
   '/',

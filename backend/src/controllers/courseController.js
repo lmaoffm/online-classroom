@@ -10,13 +10,14 @@ import path from 'path';
 // @access  Public
 export const getCourses = asyncHandler(async (req, res, next) => {
   const page = parseInt(req.query.page, 10) || 1;
-  const limit = parseInt(req.query.limit, 10) || 10;
+  const limit = parseInt(req.query.limit, 10) || 12;
   const skip = (page - 1) * limit;
 
   let query = { isPublished: true };
 
   if (req.query.search) {
-    query.title = { $regex: req.query.search, $options: 'i' };
+    const escapedSearch = req.query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    query.title = { $regex: escapedSearch, $options: 'i' };
   }
 
   if (req.query.category) {
@@ -46,7 +47,7 @@ export const getCourses = asyncHandler(async (req, res, next) => {
 
 // @desc    Lấy chi tiết khóa học theo ID
 // @route   GET /api/courses/:id
-// @access  Public
+// @access  Public/Private
 export const getCourseById = asyncHandler(async (req, res, next) => {
   const { id } = req.params;
 
@@ -58,9 +59,25 @@ export const getCourseById = asyncHandler(async (req, res, next) => {
     return next(new ApiError(404, 'Không tìm thấy khóa học.'));
   }
 
+  // Nếu khóa học chưa xuất bản (isPublished: false), chỉ cho phép Teacher sở hữu hoặc Admin xem
+  if (!course.isPublished) {
+    if (!req.user || (req.user.role !== 'admin' && course.teacher._id.toString() !== req.user._id.toString())) {
+      return next(new ApiError(403, 'Khóa học này chưa được xuất bản hoặc bạn không có quyền truy cập.'));
+    }
+  }
+
+  // Ẩn physical filePath trong documents nếu có trả về
+  const courseObj = course.toObject();
+  if (courseObj.documents && Array.isArray(courseObj.documents)) {
+    courseObj.documents = courseObj.documents.map(doc => {
+      const { filePath, ...rest } = doc;
+      return rest;
+    });
+  }
+
   res.status(200).json({
     success: true,
-    data: course
+    data: courseObj
   });
 });
 

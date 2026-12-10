@@ -1,9 +1,11 @@
 import Submission from '../models/Submission.js';
 import Assignment from '../models/Assignment.js';
 import Enrollment from '../models/Enrollment.js';
+import Notification from '../models/Notification.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
-import fs from 'fs';
+import path from 'path';
+import { deleteStoredUpload, getUploadMimeType, sendStoredUpload } from '../utils/fileStorage.js';
 
 // @desc    Sinh viên nộp bài tập (upload file hoặc text). Cho nộp lại (ghi đè) nếu chưa được chấm điểm và chưa quá hạn. Quá hạn từ chối 400.
 // @route   POST /api/assignments/:id/submit
@@ -12,59 +14,83 @@ export const submitAssignment = asyncHandler(async (req, res, next) => {
   const { id: assignmentId } = req.params;
   const { textContent } = req.body;
   const studentId = req.user._id;
+  const reject = (error) => {
+    deleteStoredUpload(req.file?.path);
+    return next(error);
+  };
 
-  const assignment = await Assignment.findById(assignmentId);
+  const assignment = await Assignment.findById(assignmentId).populate('course', 'teacher title');
   if (!assignment) {
-    return next(new ApiError(404, 'Không tìm thấy bài tập.'));
+    return reject(new ApiError(404, 'Không tìm thấy bài tập.'));
   }
 
   // Kiểm tra xem sinh viên đã ghi danh vào khóa học này chưa
-  const isEnrolled = await Enrollment.findOne({ student: studentId, course: assignment.course });
+  const isEnrolled = await Enrollment.findOne({ student: studentId, course: assignment.course._id });
   if (!isEnrolled) {
-    return next(new ApiError(403, 'Bạn chưa ghi danh vào khóa học này nên không thể nộp bài.'));
+    return reject(new ApiError(403, 'Bạn chưa ghi danh vào khóa học này nên không thể nộp bài.'));
   }
 
   // Kiểm tra hạn nộp
   const now = new Date();
   if (now > new Date(assignment.dueDate)) {
-    return next(new ApiError(400, 'Đã quá hạn nộp bài tập này. Không thể nộp thêm hoặc nộp lại.'));
+    return reject(new ApiError(400, 'Đã quá hạn nộp bài tập này. Không thể nộp thêm hoặc nộp lại.'));
   }
 
-  let filePath = '';
-  if (req.file) {
-    filePath = req.file.path;
+  if (!String(textContent || '').trim() && !req.file) {
+    return reject(new ApiError(400, 'Vui lòng nhập nội dung hoặc chọn tệp bài nộp.'));
   }
 
-  if (!textContent && !filePath) {
-    return next(new ApiError(400, 'Vui lòng cung cấp nội dung văn bản hoặc upload file bài nộp.'));
-  }
+  let submission;
+  let isFirstSubmission = false;
 
-  // Kiểm tra xem đã có bài nộp trước đó chưa
-  let submission = await Submission.findOne({ assignment: assignmentId, student: studentId });
+  try {
+    submission = await Submission.findOne({ assignment: assignmentId, student: studentId }).select('+filePath');
+    if (submission) {
+      if (submission.score !== null) {
+        return reject(new ApiError(400, 'Bài tập của bạn đã được chấm điểm, không thể nộp lại.'));
+      }
 
-  if (submission) {
-    // Nếu đã được chấm điểm rồi thì không cho nộp lại
-    if (submission.score !== null) {
-      return next(new ApiError(400, 'Bài tập của bạn đã được chấm điểm, không thể nộp lại.'));
+      const previousFilePath = submission.filePath;
+      submission.textContent = textContent !== undefined ? textContent : submission.textContent;
+      if (req.file) {
+        submission.filePath = req.file.path;
+        submission.fileName = req.file.originalname;
+        submission.fileMimeType = getUploadMimeType(req.file.originalname);
+        submission.fileSize = req.file.size;
+      }
+      submission.submittedAt = Date.now();
+      await submission.save();
+      if (req.file && previousFilePath) deleteStoredUpload(previousFilePath);
+    } else {
+      isFirstSubmission = true;
+      submission = await Submission.create({
+        assignment: assignmentId,
+        student: studentId,
+        textContent: textContent || '',
+        ...(req.file && {
+          filePath: req.file.path,
+          fileName: req.file.originalname,
+          fileMimeType: getUploadMimeType(req.file.originalname),
+          fileSize: req.file.size
+        }),
+        submittedAt: Date.now()
+      });
     }
+  } catch (error) {
+    deleteStoredUpload(req.file?.path);
+    return next(error);
+  }
 
-    // Ghi đè bài nộp cũ, xóa file cũ nếu có file mới
-    if (filePath && submission.filePath && fs.existsSync(submission.filePath)) {
-      try { fs.unlinkSync(submission.filePath); } catch (e) {}
-    }
-
-    submission.textContent = textContent !== undefined ? textContent : submission.textContent;
-    if (filePath) submission.filePath = filePath;
-    submission.submittedAt = Date.now();
-    await submission.save();
-  } else {
-    submission = await Submission.create({
-      assignment: assignmentId,
-      student: studentId,
-      textContent: textContent || '',
-      filePath,
-      submittedAt: Date.now()
+  // Thông báo cho giáo viên chủ khóa học khi có bài nộp mới (không chặn response nếu lỗi)
+  try {
+    await Notification.create({
+      user: assignment.course.teacher,
+      type: 'submission',
+      message: `${req.user.name} đã ${isFirstSubmission ? 'nộp' : 'nộp lại'} bài tập "${assignment.title}"`,
+      link: `/teacher/courses/${assignment.course._id}/manage`
     });
+  } catch (e) {
+    // Thông báo chỉ là tính năng phụ trợ, không làm gián đoạn luồng nộp bài chính nếu có lỗi
   }
 
   res.status(200).json({
@@ -101,6 +127,28 @@ export const getAssignmentSubmissions = asyncHandler(async (req, res, next) => {
   });
 });
 
+// @route   GET /api/submissions/:id/file
+// @access  Private/Submission owner, assigned Teacher, or Admin
+export const downloadSubmissionFile = asyncHandler(async (req, res, next) => {
+  const submission = await Submission.findById(req.params.id)
+    .select('+filePath')
+    .populate({ path: 'assignment', populate: { path: 'course', select: 'teacher' } });
+  if (!submission) return next(new ApiError(404, 'Không tìm thấy bài nộp.'));
+  if (!submission.filePath) return next(new ApiError(404, 'Bài nộp này không có tệp đính kèm.'));
+
+  const course = submission.assignment?.course;
+  const isAdmin = req.user.role === 'admin';
+  const isTeacher = req.user.role === 'teacher'
+    && course?.teacher?.toString() === req.user._id.toString();
+  const isOwner = req.user.role === 'student'
+    && submission.student.toString() === req.user._id.toString();
+  if (!isAdmin && !isTeacher && !isOwner) {
+    return next(new ApiError(403, 'Bạn không có quyền xem tệp bài nộp này.'));
+  }
+
+  return sendStoredUpload(res, next, submission.filePath, submission.fileName || path.basename(submission.filePath));
+});
+
 // @desc    Giáo viên chấm điểm bài nộp (0 đến maxScore) kèm nhận xét
 // @route   PATCH /api/submissions/:id/grade
 // @access  Private/Teacher
@@ -131,6 +179,18 @@ export const gradeSubmission = asyncHandler(async (req, res, next) => {
   submission.feedback = feedback !== undefined ? feedback : submission.feedback;
   submission.gradedAt = Date.now();
   await submission.save();
+
+  // Thông báo cho sinh viên khi bài nộp được chấm điểm (không chặn response nếu lỗi)
+  try {
+    await Notification.create({
+      user: submission.student,
+      type: 'grade',
+      message: `Bài tập "${submission.assignment.title}" của bạn đã được chấm: ${submission.score}/${maxScore} điểm`,
+      link: `/student/courses/${course._id}/learn`
+    });
+  } catch (e) {
+    // Thông báo chỉ là tính năng phụ trợ, không làm gián đoạn luồng chấm điểm chính nếu có lỗi
+  }
 
   res.status(200).json({
     success: true,

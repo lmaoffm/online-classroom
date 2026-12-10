@@ -1,5 +1,9 @@
 import User from '../models/User.js';
 import Course from '../models/Course.js';
+import Assignment from '../models/Assignment.js';
+import Enrollment from '../models/Enrollment.js';
+import Submission from '../models/Submission.js';
+import path from 'path';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 
@@ -113,4 +117,85 @@ export const getAdminCourses = asyncHandler(async (req, res, next) => {
     },
     data: courses
   });
+});
+
+// @desc    Tiến độ nộp bài theo sinh viên trên toàn hệ thống
+// @route   GET /api/admin/assignment-progress
+// @access  Private/Admin
+export const getAssignmentProgress = asyncHandler(async (req, res) => {
+  const assignments = await Assignment.find()
+    .select('course title dueDate maxScore')
+    .populate({
+      path: 'course',
+      select: 'title teacher',
+      populate: { path: 'teacher', select: 'name' }
+    })
+    .sort({ dueDate: 1 });
+
+  if (assignments.length === 0) {
+    return res.status(200).json({ success: true, count: 0, data: [] });
+  }
+
+  const courseIds = [...new Set(assignments.filter(a => a.course).map(a => a.course._id.toString()))];
+  const assignmentIds = assignments.map(a => a._id);
+  const [enrollments, submissions] = await Promise.all([
+    Enrollment.find({ course: { $in: courseIds } })
+      .select('course student')
+      .populate('student', 'name email'),
+    Submission.find({ assignment: { $in: assignmentIds } })
+      .select('assignment student submittedAt score fileName fileSize textContent')
+      .select('+filePath')
+  ]);
+
+  const enrollmentsByCourse = new Map();
+  enrollments.forEach((enrollment) => {
+    if (!enrollment.student) return;
+    const courseId = enrollment.course.toString();
+    const list = enrollmentsByCourse.get(courseId) || [];
+    list.push(enrollment);
+    enrollmentsByCourse.set(courseId, list);
+  });
+
+  const submissionsByStudentAndAssignment = new Map(
+    submissions.map((submission) => [
+      `${submission.assignment.toString()}:${submission.student.toString()}`,
+      submission
+    ])
+  );
+
+  const data = assignments.flatMap((assignment) => {
+    if (!assignment.course) return [];
+    const courseId = assignment.course._id.toString();
+    const classEnrollments = enrollmentsByCourse.get(courseId) || [];
+    return classEnrollments.map((enrollment) => {
+      const student = enrollment.student;
+      const submission = submissionsByStudentAndAssignment.get(
+        `${assignment._id.toString()}:${student._id.toString()}`
+      );
+      const isGraded = submission?.score !== null && submission?.score !== undefined;
+      return {
+        courseId,
+        courseTitle: assignment.course.title,
+        teacherName: assignment.course.teacher?.name || '',
+        assignmentId: assignment._id,
+        assignmentTitle: assignment.title,
+        dueDate: assignment.dueDate,
+        maxScore: assignment.maxScore,
+        studentId: student._id,
+        studentName: student.name,
+        studentEmail: student.email,
+        status: !submission ? 'not_submitted' : isGraded ? 'graded' : 'submitted',
+        submissionId: submission?._id || null,
+        submittedAt: submission?.submittedAt || null,
+        score: submission?.score ?? null,
+        fileName: submission?.fileName || (submission?.filePath ? `bai-nop${path.extname(submission.filePath)}` : ''),
+        fileSize: submission?.fileSize || 0,
+        hasFile: Boolean(submission?.filePath),
+        hasTextAnswer: Boolean(submission?.textContent?.trim()),
+        textContent: submission?.textContent || ''
+      };
+    });
+  });
+
+  res.status(200).json({ success: true, count: data.length, data });
 });

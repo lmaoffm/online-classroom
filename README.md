@@ -1,4 +1,4 @@
-# Online Classroom (MERN Stack)
+﻿# Online Classroom (MERN Stack)
 
 Hệ thống quản lý lớp học trực tuyến toàn diện được xây dựng bằng công nghệ **MERN Stack** (MongoDB, Express.js, React.js, Node.js) kết hợp Tailwind CSS. Hỗ trợ 3 vai trò phân quyền độc lập: **Student**, **Teacher**, và **Admin**.
 
@@ -8,6 +8,7 @@ Hệ thống quản lý lớp học trực tuyến toàn diện được xây d�
 
 1. **Bảo mật tuyệt đối & Phân quyền chặt chẽ:**
    - Xác thực JWT, băm mật khẩu với `bcryptjs`.
+   - Đăng nhập/Đăng ký bằng tài khoản **Google** (Google Identity Services) bên cạnh email/mật khẩu truyền thống.
    - Kiểm tra trạng thái `isActive` của tài khoản trên Database ở mỗi request.
    - Chặn phân quyền nghiêm ngặt (`403 Forbidden` khi giáo viên cố chỉnh sửa khóa học của giáo viên khác hoặc sinh viên chưa ghi danh truy cập tài liệu/bài tập).
 2. **Quản lý Khóa học & Tài liệu đa dạng:**
@@ -57,32 +58,61 @@ TieuLuanCK - PTUDW/
 
 ### 2. Cài đặt Dependencies
 Chạy lệnh sau tại thư mục gốc để cài đặt cho cả backend và frontend:
-```bash
-npm run install-all
+```powershell
+npm.cmd run install-all
 ```
 
 ### 3. Cấu hình Biến môi trường
-Tạo file `.env` trong thư mục `backend/`:
+
+**Backend** — tạo file `.env` trong thư mục `backend/`:
 ```env
 PORT=5000
-MONGO_URI=mongodb://localhost:27017/online-classroom
+MONGODB_URI=mongodb://127.0.0.1:27017/online_classroom
 JWT_SECRET=your_super_secret_jwt_key_here
-JWT_EXPIRE=7d
+JWT_EXPIRES_IN=7d
+CLIENT_URL=http://localhost:5173
+NODE_ENV=development
+GOOGLE_CLIENT_ID=your_google_oauth_client_id_here.apps.googleusercontent.com
 ```
+
+**Frontend** — tạo file `.env` trong thư mục `frontend/`:
+```env
+VITE_API_URL=http://localhost:5000/api
+VITE_GOOGLE_CLIENT_ID=your_google_oauth_client_id_here.apps.googleusercontent.com
+```
+
+> `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` dùng **cùng một giá trị** (Client ID, không phải Client Secret) và là **không bắt buộc** để chạy ứng dụng. Nếu chưa cấu hình, các nút Google sẽ được vô hiệu hóa và hiển thị hướng dẫn cấu hình; đăng nhập bằng email/mật khẩu vẫn hoạt động.
+
+#### 3.1 Lấy Google Client ID (để bật đăng nhập bằng Google)
+1. Vào [Google Cloud Console](https://console.cloud.google.com/) → tạo (hoặc chọn) một Project.
+2. Vào **APIs & Services → OAuth consent screen**, cấu hình loại **External**, điền tên ứng dụng và email liên hệ.
+3. Vào **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
+4. Chọn Application type: **Web application**.
+5. Mục **Authorized JavaScript origins**, thêm:
+   - `http://localhost:5173` (môi trường dev)
+6. Nhấn **Create**, copy giá trị **Client ID** (dạng `xxxx.apps.googleusercontent.com`) và dán vào cả 2 file `.env` ở trên.
+7. Khởi động lại backend (`node src/server.js`) và frontend (`npm run dev`) để nạp biến môi trường mới.
+
+**Cách hoạt động:** Frontend dùng thư viện `@react-oauth/google` (Google Identity Services) để hiển thị nút đăng nhập và lấy về một ID token (JWT) từ Google. Token này được gửi lên `POST /api/auth/google`, backend dùng `google-auth-library` xác thực chữ ký token với Google rồi tự tạo tài khoản mới (role mặc định `student`) hoặc đăng nhập vào tài khoản đã có cùng email, sau đó phát hành JWT nội bộ như luồng đăng nhập thông thường.
 
 ### 4. Seed Dữ liệu mẫu (Tùy chọn)
 Để khởi tạo dữ liệu mẫu (Admin, Teacher, Student, Categories, Courses, Assignments):
-```bash
-npm run seed --prefix backend
+```powershell
+npm.cmd run seed --prefix backend
 ```
 
 ### 5. Chạy ứng dụng (Development)
-Chạy đồng thời Backend và Frontend:
-```bash
-npm run dev
+Mở **hai terminal** tại thư mục gốc của dự án. Chạy backend ở terminal thứ nhất:
+```powershell
+npm.cmd run dev-backend
+```
+
+Chạy frontend ở terminal thứ hai:
+```powershell
+npm.cmd run dev-frontend
 ```
 - **Backend API:** `http://localhost:5000`
-- **Frontend App:** `http://localhost:3000` (hoặc cổng Vite chỉ định)
+- **Frontend App:** `http://localhost:5173` (cổng mặc định của Vite)
 
 ---
 

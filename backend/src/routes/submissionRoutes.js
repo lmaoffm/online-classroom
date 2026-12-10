@@ -3,12 +3,13 @@ import { body } from 'express-validator';
 import {
   submitAssignment,
   getAssignmentSubmissions,
+  downloadSubmissionFile,
   gradeSubmission,
   getMySubmissions
 } from '../controllers/submissionController.js';
 import { protect } from '../middleware/auth.js';
 import { role } from '../middleware/role.js';
-import { upload } from '../middleware/upload.js';
+import { assignmentUpload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -17,11 +18,12 @@ router.post(
   '/assignments/:id/submit',
   protect,
   role('student'),
-  upload.single('file'),
+  assignmentUpload.single('file'),
   submitAssignment
 );
 
 router.get('/assignments/:id/submissions', protect, role('teacher', 'admin'), getAssignmentSubmissions);
+router.get('/submissions/:id/file', protect, role('teacher', 'admin', 'student'), downloadSubmissionFile);
 
 router.patch(
   '/submissions/:id/grade',

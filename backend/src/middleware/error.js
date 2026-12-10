@@ -38,7 +38,7 @@ const errorHandler = (err, req, res, next) => {
   // Xử lý lỗi Multer file upload
   if (err.code === 'LIMIT_FILE_SIZE') {
     statusCode = 400;
-    message = 'Kích thước file vượt quá giới hạn cho phép (tối đa 10MB).';
+    message = 'Kích thước file vượt quá giới hạn cho phép (tối đa 10MB với tài liệu khóa học, 20MB với đề bài và bài nộp).';
   }
 
   res.status(statusCode).json({

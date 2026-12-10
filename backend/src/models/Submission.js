@@ -18,7 +18,20 @@ const submissionSchema = new mongoose.Schema(
     },
     filePath: {
       type: String,
+      default: '',
+      select: false
+    },
+    fileName: {
+      type: String,
       default: ''
+    },
+    fileMimeType: {
+      type: String,
+      default: ''
+    },
+    fileSize: {
+      type: Number,
+      default: 0
     },
     submittedAt: {
       type: Date,
@@ -45,6 +58,12 @@ const submissionSchema = new mongoose.Schema(
 // Unique compound index: mỗi sinh viên chỉ có 1 bài nộp cho mỗi bài tập (cho phép nộp lại bằng cách cập nhật bản ghi này)
 submissionSchema.index({ assignment: 1, student: 1 }, { unique: true });
 submissionSchema.index({ student: 1 });
+submissionSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    delete ret.filePath;
+    return ret;
+  }
+});
 
 const Submission = mongoose.model('Submission', submissionSchema);
 export default Submission;

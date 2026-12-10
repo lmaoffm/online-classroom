@@ -42,6 +42,16 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  // Đăng nhập/Đăng ký bằng Google: credential là ID token (JWT) do Google Identity Services trả về
+  const loginWithGoogle = async (credential) => {
+    const res = await authApi.googleAuth(credential);
+    const { token: newToken, data } = res.data;
+    localStorage.setItem('token', newToken);
+    setToken(newToken);
+    setUser(data);
+    return data;
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setToken(null);
@@ -49,7 +59,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout, loading }}>
+    <AuthContext.Provider value={{ user, token, login, register, loginWithGoogle, logout, loading }}>
       {children}
     </AuthContext.Provider>
   );

@@ -25,6 +25,23 @@ const assignmentSchema = new mongoose.Schema(
       type: Number,
       default: 100,
       min: [1, 'Điểm tối đa phải lớn hơn 0']
+    },
+    attachmentPath: {
+      type: String,
+      default: '',
+      select: false
+    },
+    attachmentName: {
+      type: String,
+      default: ''
+    },
+    attachmentMimeType: {
+      type: String,
+      default: ''
+    },
+    attachmentSize: {
+      type: Number,
+      default: 0
     }
   },
   {
@@ -33,6 +50,12 @@ const assignmentSchema = new mongoose.Schema(
 );
 
 assignmentSchema.index({ course: 1 });
+assignmentSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    delete ret.attachmentPath;
+    return ret;
+  }
+});
 
 const Assignment = mongoose.model('Assignment', assignmentSchema);
 export default Assignment;

@@ -1,8 +1,11 @@
 import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User.js';
-import { JWT_SECRET, JWT_EXPIRES_IN } from '../config/env.js';
+import { JWT_SECRET, JWT_EXPIRES_IN, GOOGLE_CLIENT_ID } from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
+
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
 // Hàm tạo JWT token cho user
 const signToken = (id) => {
@@ -80,6 +83,76 @@ export const login = asyncHandler(async (req, res, next) => {
   res.status(200).json({
     success: true,
     message: 'Đăng nhập thành công',
+    token,
+    data: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive
+    }
+  });
+});
+
+// @desc    Đăng ký/Đăng nhập bằng tài khoản Google (Google Identity Services ID token)
+//          - Nếu email đã tồn tại -> liên kết googleId vào tài khoản đó rồi đăng nhập
+//          - Nếu chưa tồn tại -> tạo tài khoản mới với role mặc định "student"
+// @route   POST /api/auth/google
+// @access  Public
+export const googleAuth = asyncHandler(async (req, res, next) => {
+  const { credential } = req.body;
+
+  if (!GOOGLE_CLIENT_ID || !googleClient) {
+    return next(new ApiError(500, 'Server chưa được cấu hình GOOGLE_CLIENT_ID. Vui lòng liên hệ quản trị viên.'));
+  }
+
+  if (!credential) {
+    return next(new ApiError(400, 'Thiếu thông tin xác thực Google (credential).'));
+  }
+
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: GOOGLE_CLIENT_ID
+    });
+    payload = ticket.getPayload();
+  } catch (err) {
+    return next(new ApiError(401, 'Xác thực Google thất bại. Token không hợp lệ hoặc đã hết hạn.'));
+  }
+
+  const { sub: googleId, email, name, email_verified: emailVerified } = payload;
+
+  if (!emailVerified) {
+    return next(new ApiError(401, 'Email Google của bạn chưa được xác minh.'));
+  }
+
+  // Tìm theo googleId trước, sau đó fallback theo email để liên kết tài khoản đã đăng ký bằng mật khẩu
+  let user = await User.findOne({ $or: [{ googleId }, { email }] }).select('+isActive');
+
+  if (user) {
+    if (!user.googleId) {
+      user.googleId = googleId;
+      await user.save();
+    }
+  } else {
+    user = await User.create({
+      name,
+      email,
+      googleId,
+      role: 'student' // Đăng ký qua Google mặc định là Student, có thể nâng cấp sau qua Admin
+    });
+  }
+
+  if (!user.isActive) {
+    return next(new ApiError(403, 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.'));
+  }
+
+  const token = signToken(user._id);
+
+  res.status(200).json({
+    success: true,
+    message: 'Đăng nhập bằng Google thành công',
     token,
     data: {
       id: user._id,

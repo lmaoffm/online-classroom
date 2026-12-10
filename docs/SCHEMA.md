@@ -20,7 +20,8 @@ erDiagram
         ObjectId _id PK
         string name
         string email
-        string password
+        string password "Optional - rong neu dang ky qua Google"
+        string googleId "Optional - lien ket tai khoan Google"
         string role "student | teacher | admin"
         boolean isActive
         timestamp createdAt
@@ -56,6 +57,9 @@ erDiagram
         string description
         timestamp dueDate
         number maxScore
+        string attachmentName
+        string attachmentMimeType
+        number attachmentSize
     }
 
     Submission {
@@ -64,6 +68,9 @@ erDiagram
         ObjectId student FK
         string textContent
         string filePath
+        string fileName
+        string fileMimeType
+        number fileSize
         number score
         string feedback
         timestamp submittedAt
@@ -77,7 +84,8 @@ erDiagram
 ### User Model (`User.js`)
 - `name`: String (Required)
 - `email`: String (Required, Unique, Lowercase)
-- `password`: String (Required, Bcrypt hashed)
+- `password`: String (Bcrypt hashed) — **bắt buộc chỉ khi không có `googleId`** (tài khoản đăng ký qua Google không có mật khẩu nội bộ)
+- `googleId`: String (Unique, Sparse) — ID định danh người dùng từ Google (trường `sub` trong payload của ID token), dùng để liên kết đăng nhập bằng Google
 - `role`: Enum `['student', 'teacher', 'admin']` (Default: `'student'`)
 - `isActive`: Boolean (Default: `true`)
 
@@ -110,12 +118,19 @@ erDiagram
 - `description`: String (Required)
 - `dueDate`: Date (Required)
 - `maxScore`: Number (Default: `100`)
+- `attachmentPath`: String (đường dẫn lưu trữ riêng tư, không trả về qua API)
+- `attachmentName`: String (tên tệp gốc hiển thị cho người dùng)
+- `attachmentMimeType`: String
+- `attachmentSize`: Number (dung lượng byte)
 
 ### Submission Model (`Submission.js`)
 - `assignment`: ObjectId ref `Assignment` (Required)
 - `student`: ObjectId ref `User` (Required)
 - `textContent`: String
-- `filePath`: String
+- `filePath`: String (đường dẫn lưu trữ riêng tư, không trả về qua API)
+- `fileName`: String (tên tệp gốc)
+- `fileMimeType`: String
+- `fileSize`: Number (dung lượng byte)
 - `score`: Number (Default: `null`)
 - `feedback`: String
 - `submittedAt`: Date (Default: `Date.now`)

@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import User from '../models/User.js';
 import Category from '../models/Category.js';
@@ -24,20 +23,18 @@ const seedData = async () => {
     await Submission.deleteMany({});
     console.log('Đã xóa sạch dữ liệu cũ.');
 
-    const adminPassword = await bcrypt.hash('Admin@123', 10);
     const admin = await User.create({
       name: 'Quản Trị Viên',
       email: 'admin@classroom.com',
-      password: adminPassword,
+      password: '123456',
       role: 'admin',
       isActive: true
     });
 
-    const teacherPassword = await bcrypt.hash('Teacher@123', 10);
     const teacher1 = await User.create({
       name: 'Nguyễn Văn Giáo Viên',
       email: 'teacher1@classroom.com',
-      password: teacherPassword,
+      password: '123456',
       role: 'teacher',
       isActive: true
     });
@@ -45,23 +42,23 @@ const seedData = async () => {
     const teacher2 = await User.create({
       name: 'Trần Thị Giảng Viên',
       email: 'teacher2@classroom.com',
-      password: teacherPassword,
+      password: '123456',
       role: 'teacher',
       isActive: true
     });
 
-    const studentPassword = await bcrypt.hash('Student@123', 10);
     const students = [];
     for (let i = 1; i <= 5; i++) {
       const student = await User.create({
         name: `Sinh Viên ${i}`,
         email: `student${i}@classroom.com`,
-        password: studentPassword,
+        password: '123456',
         role: 'student',
         isActive: true
       });
       students.push(student);
     }
+
 
     const cat1 = await Category.create({ name: 'Lập trình Web', description: 'Các khóa học về React, Node.js' });
     const cat2 = await Category.create({ name: 'Khoa học Dữ liệu', description: 'Python, Machine Learning' });
@@ -112,9 +109,9 @@ const seedData = async () => {
     });
 
     console.log('\n================ SEED DỮ LIỆU THÀNH CÔNG ================');
-    console.log('Admin: admin@classroom.com / Admin@123');
-    console.log('Teacher 1: teacher1@classroom.com / Teacher@123');
-    console.log('Student 1: student1@classroom.com / Student@123');
+    console.log('Admin: admin@classroom.com / 123456');
+    console.log('Teacher 1: teacher1@classroom.com / 123456');
+    console.log('Student 1: student1@classroom.com / 123456');
     console.log('=========================================================\n');
 
     process.exit(0);
