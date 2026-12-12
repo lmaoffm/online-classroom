@@ -32,7 +32,7 @@ TieuLuanCK - PTUDW/
 │   │   ├── config/   # Kết nối DB
 │   │   ├── controllers/# Xử lý logic nghiệp vụ
 │   │   ├── middlewares/# Auth, role, upload, validate, error handler
-│   │   ├── models/   # 6 Mongoose Models
+│   │   ├── models/   # 7 Mongoose Models
 │   │   ├── routes/   # Định tuyến API
 │   │   └── seed/     # Script seed dữ liệu mẫu
 │   └── uploads/      # Thư mục lưu trữ file upload bảo mật
