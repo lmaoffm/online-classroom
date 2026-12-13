@@ -9,6 +9,7 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 dist/
 build/
+/output/
 .DS_Store
 *.log
 npm-debug.log*
