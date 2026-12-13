@@ -2,8 +2,17 @@ import Course from '../models/Course.js';
 import Enrollment from '../models/Enrollment.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
+import { deleteAssignmentsCascade } from '../utils/cascadeDelete.js';
+import { deleteStoredUpload } from '../utils/fileStorage.js';
 import fs from 'fs';
 import path from 'path';
+
+// Người chưa được học chỉ thấy tên và loại tài liệu, không thấy nội dung
+const toPreview = (course) => {
+  const data = course.toJSON();
+  data.documents = (data.documents || []).map(({ _id, title, type }) => ({ _id, title, type }));
+  return data;
+};
 
 // @desc    Lấy danh sách khóa học (Published, tìm kiếm theo tên, lọc theo danh mục, phân trang)
 // @route   GET /api/courses
@@ -41,7 +50,7 @@ export const getCourses = asyncHandler(async (req, res, next) => {
       pages: Math.ceil(total / limit) || 1,
       limit
     },
-    data: courses
+    data: courses.map(toPreview)
   });
 });
 
@@ -59,25 +68,20 @@ export const getCourseById = asyncHandler(async (req, res, next) => {
     return next(new ApiError(404, 'Không tìm thấy khóa học.'));
   }
 
+  const isOwnerOrAdmin = Boolean(req.user)
+    && (req.user.role === 'admin' || course.teacher?._id.toString() === req.user._id.toString());
+
   // Nếu khóa học chưa xuất bản (isPublished: false), chỉ cho phép Teacher sở hữu hoặc Admin xem
-  if (!course.isPublished) {
-    if (!req.user || (req.user.role !== 'admin' && course.teacher._id.toString() !== req.user._id.toString())) {
-      return next(new ApiError(403, 'Khóa học này chưa được xuất bản hoặc bạn không có quyền truy cập.'));
-    }
+  if (!course.isPublished && !isOwnerOrAdmin) {
+    return next(new ApiError(403, 'Khóa học này chưa được xuất bản hoặc bạn không có quyền truy cập.'));
   }
 
-  // Ẩn physical filePath trong documents nếu có trả về
-  const courseObj = course.toObject();
-  if (courseObj.documents && Array.isArray(courseObj.documents)) {
-    courseObj.documents = courseObj.documents.map(doc => {
-      const { filePath, ...rest } = doc;
-      return rest;
-    });
-  }
+  const canViewContent = isOwnerOrAdmin
+    || Boolean(req.user && await Enrollment.exists({ student: req.user._id, course: id }));
 
   res.status(200).json({
     success: true,
-    data: courseObj
+    data: canViewContent ? course.toJSON() : toPreview(course)
   });
 });
 
@@ -170,8 +174,10 @@ export const deleteCourse = asyncHandler(async (req, res, next) => {
     return next(new ApiError(403, 'Bạn không có quyền xóa khóa học của giáo viên khác.'));
   }
 
-  await Enrollment.deleteMany({ course: id });
+  await deleteAssignmentsCascade({ course: course._id });
+  await Enrollment.deleteMany({ course: course._id });
   await course.deleteOne();
+  course.documents.forEach((doc) => deleteStoredUpload(doc.filePath));
 
   res.status(200).json({
     success: true,

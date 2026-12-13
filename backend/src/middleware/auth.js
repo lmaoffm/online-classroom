@@ -34,3 +34,20 @@ export const protect = asyncHandler(async (req, res, next) => {
   req.user = currentUser;
   next();
 });
+
+// Dùng cho route công khai: có token hợp lệ thì gắn req.user, không có hoặc sai thì coi như khách
+export const optionalAuth = asyncHandler(async (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return next();
+
+  let decoded;
+  try {
+    decoded = jwt.verify(header.split(' ')[1], JWT_SECRET);
+  } catch (error) {
+    return next();
+  }
+
+  const currentUser = await User.findById(decoded.id).select('+isActive');
+  if (currentUser && currentUser.isActive) req.user = currentUser;
+  next();
+});

@@ -56,7 +56,7 @@ export default function TeacherCourses() {
   };
 
   const removeCourse = async (course) => {
-    if (!window.confirm(`Xóa khóa học "${course.title}"? Thao tác này không thể hoàn tác.`)) return;
+    if (!window.confirm(`Xóa khóa học "${course.title}"? Bài tập, bài nộp và điểm cũng bị xóa. Thao tác này không thể hoàn tác.`)) return;
     try {
       await courseApi.deleteCourse(course._id);
       setError('');

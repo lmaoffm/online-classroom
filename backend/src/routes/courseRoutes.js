@@ -15,7 +15,7 @@ import {
 } from '../controllers/courseController.js';
 import { getCourseStats } from '../controllers/statsController.js';
 import { getCourseCertificate } from '../controllers/certificateController.js';
-import { protect } from '../middleware/auth.js';
+import { protect, optionalAuth } from '../middleware/auth.js';
 import { role } from '../middleware/role.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
@@ -24,7 +24,7 @@ const router = express.Router();
 
 router.get('/', getCourses);
 router.get('/mine', protect, role('teacher', 'admin'), getMyCourses);
-router.get('/:id', getCourseById);
+router.get('/:id', optionalAuth, getCourseById);
 router.get('/:id/documents/:docId/download', protect, downloadDocumentFile);
 router.get('/:id/stats', protect, role('teacher', 'admin'), getCourseStats);
 router.get('/:id/certificate', protect, role('student'), getCourseCertificate);

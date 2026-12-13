@@ -4,6 +4,7 @@ import Enrollment from '../models/Enrollment.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { deleteStoredUpload, getUploadMimeType, sendStoredUpload } from '../utils/fileStorage.js';
+import { deleteAssignmentsCascade } from '../utils/cascadeDelete.js';
 
 // @desc    Xem danh sách bài tập của khóa học (Student đã ghi danh hoặc Teacher chủ khóa mới được xem)
 // @route   GET /api/courses/:id/assignments
@@ -151,8 +152,7 @@ export const deleteAssignment = asyncHandler(async (req, res, next) => {
     return next(new ApiError(403, 'Bạn không có quyền xóa bài tập này.'));
   }
 
-  await assignment.deleteOne();
-  deleteStoredUpload(assignment.attachmentPath);
+  await deleteAssignmentsCascade({ _id: assignment._id });
 
   res.status(200).json({
     success: true,

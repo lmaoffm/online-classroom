@@ -27,6 +27,14 @@ const documentSchema = new mongoose.Schema({
   }
 });
 
+// Đường dẫn vật lý chỉ dùng phía server, không bao giờ trả về qua API
+documentSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    delete ret.filePath;
+    return ret;
+  }
+});
+
 const courseSchema = new mongoose.Schema(
   {
     title: {

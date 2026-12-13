@@ -138,7 +138,7 @@ export default function TeacherCourseManage() {
   };
 
   const removeCourse = async () => {
-    if (!window.confirm(`Xóa khóa học "${c?.title}"? Thao tác này không thể hoàn tác.`)) return;
+    if (!window.confirm(`Xóa khóa học "${c?.title}"? Bài tập, bài nộp và điểm cũng bị xóa. Thao tác này không thể hoàn tác.`)) return;
     try {
       await courseApi.deleteCourse(id);
       navigate('/teacher/courses');
@@ -233,7 +233,7 @@ export default function TeacherCourseManage() {
   };
 
   const removeAssign = async (assignmentId) => {
-    if (!window.confirm('Xóa bài tập này? Toàn bộ bài nộp liên quan cũng sẽ mất ý nghĩa.')) return;
+    if (!window.confirm('Xóa bài tập này? Toàn bộ bài nộp và điểm của bài tập cũng bị xóa vĩnh viễn.')) return;
     try {
       await assignmentApi.deleteAssignment(assignmentId);
       setMsg({ err: '', succ: 'Xóa bài tập thành công!' });
